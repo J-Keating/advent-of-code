@@ -1,16 +1,17 @@
 ﻿using AOC_Util; 
 using System.Data;
 using System.Diagnostics;
-using System.Numerics;
+//using System.Numerics;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-using Memoization;
+//using Memoization;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
-//using MathNet.Numerics.LinearAlgebra.Vector;
 
 using DataSet = AOC_Util.DataFull;
+//using MathNet.Numerics.Distributions;
+using MathNet.Numerics;
 //using DataSet = AOC_Util.DataTest;
 
 static char FlipSwitches(char old, char flips)
@@ -161,54 +162,118 @@ int? FindMinStepsToWrong(int[] target, int[][] stepChoices, int currDepth)
     return null;
 }
 
-BigInteger _Factorial(int n)
-{
-    BigInteger result = 1;
-    for (int i = 2; i <= n; i++)
-        result *= i;
-    return result;
-}
-BigInteger _PermutationCount(int N, int K)
-{
-    Func<int, BigInteger> factorialFn = Memoizer.Memoize<int, BigInteger>(_Factorial);
-
-    // N! / (K! * (N-K)!)
-    return factorialFn(N) / ((factorialFn(K) * factorialFn(N - K)));
-}
-
-bool isValidSolution(Matrix<double> A, MathNet.Numerics.LinearAlgebra.Vector<double> b, MathNet.Numerics.LinearAlgebra.Vector<double> x)
+bool isValidSolution(Matrix<double> A, Vector<double> b, Vector<double> x)
 {
     var answer = A * x - b;
     return answer.L2Norm() < 0.001;
 }
 
-void LinearAlgebraTest()
+IEnumerable<int[]> EnumerateIntegerVectors(int dimensions, int min, int max)
 {
-    Matrix<double> A = DenseMatrix.OfArray(new double[,] {
-        {0,0,0,0,1,1},
-        {0,1,0,0,0,1},
-        {0,0,1,1,1,0},
-        {1,1,0,1,0,0}});
-    var b = MathNet.Numerics.LinearAlgebra.Vector<double>.Build.Dense(new double[] { 3, 5, 4, 7 });
+    var current = new int[dimensions];
+    IEnumerable<int[]> Recurse(int index)
+    {
+        if (index == dimensions)
+        {
+            yield return (int[])current.Clone();
+            yield break;
+        }
 
+        for (int v = min; v <= max; v++)
+        {
+            current[index] = v;
+            foreach (var vec in Recurse(index + 1))
+                yield return vec;
+        }
+    }
+    return Recurse(0);
+}
+
+int? FindMinSolution(Matrix<double> A, Vector<double> b)
+{
     // Get one solution
     var AInverse = A.PseudoInverse();
     var particularSolution = AInverse * b;
 
     // Basis vectors for remaining degrees of freedom
     var basis = A.Kernel(); // Should be one column for each basis / degree of freedom
-    if (A.ColumnCount == 0)
+    if (basis.Length == 0)
     {
         // Exactly one solution.  It should be integer.
         var roundedSolution = particularSolution.Map(Math.Round);
         Debug.Assert(isValidSolution(A, b, roundedSolution));
+        return roundedSolution.Select(x => (int)x).Sum();
+    }
+
+    double bestSum = double.PositiveInfinity;
+    Vector<double>? bestX = null;
+
+    foreach (var tInt in EnumerateIntegerVectors(basis.Length, -40, 40))
+    {
+        // Build t as a vector
+        var t = Vector<double>.Build.DenseOfArray(Array.ConvertAll(tInt, v => (double)v));
+
+        // xReal = xParticular + N * t
+        var xReal = particularSolution.Clone();
+        for (int j = 0; j < basis.Length; j++)
+        {
+            xReal += t[j] * basis[j];
+        }
+
+        // Check near-integer
+        var xRounded = xReal.Map(Math.Round);
+        var diff = (xReal - xRounded).L2Norm();
+        if (diff > 0.001)
+            continue;
+
+        // Check feasibility: Ax ≈ b and nonnegative
+        if (!isValidSolution(A, b, xRounded))
+            continue;
+        if (xRounded.Minimum() < 0)
+            continue;
+
+        // Minimize sum
+        var sum = xRounded.Sum();
+        if (sum < bestSum)
+        {
+            bestSum = sum;
+            bestX = xRounded;
+        }
+    }
+
+    return (int)bestSum;
+}
+
+void LinearAlgebraTest()
+{
+    {
+        Matrix<double> A = DenseMatrix.OfArray(new double[,] {
+            {0,0,0,0,1,1},
+            {0,1,0,0,0,1},
+            {0,0,1,1,1,0},
+            {1,1,0,1,0,0},
+            {1,0,0,0,0,0}});
+        var b = Vector<double>.Build.Dense(new double[] { 3, 5, 4, 7, 1 });
+        var x = FindMinSolution(A, b);
+        // 1, 3, 0, 3, 1, 2
+        Debug.Assert(x.HasValue && x.Value == 10);
+    }
+    {
+        Matrix<double> A = DenseMatrix.OfArray(new double[,] {
+            {0,0,0,0,1,1},
+            {0,1,0,0,0,1},
+            {0,0,1,1,1,0},
+            {1,1,0,1,0,0},
+            {1,0,0,0,0,0},
+            {0,1,0,0,0,0}});
+        var b = Vector<double>.Build.Dense(new double[] { 3, 5, 4, 7, 1, 3 });
+        var x = FindMinSolution(A, b);
+        Debug.Assert(x.HasValue && x.Value == 10);
     }
 }
 
 void Part2(string filename)
 {
-    Func<int, int, BigInteger> PermutationCountFn = Memoizer.Memoize<int, int, BigInteger>(_PermutationCount);
-
     LinearAlgebraTest();
 
     var lines = File.ReadAllLines(filename);
@@ -225,7 +290,7 @@ void Part2(string filename)
             // Stars and sticks = N=JoltageTarget, K=Number of buttons
             var N = c.joltageTarget[bitIndex];
             var K = c.bitsToButtons[bitIndex].Count;
-            var permutationCount = PermutationCountFn(N, K);
+            var permutationCount = SpecialFunctions.Binomial(N, K);
             LogUtil.LogLine($"      {(bitIndex == bestBit ? ">>" : "  ")}  {bitIndex}====> {permutationCount}");
         }
     }
