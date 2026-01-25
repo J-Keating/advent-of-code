@@ -1,11 +1,14 @@
 ﻿using AOC_Util; 
 using System.Data;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Text.RegularExpressions;
+
+using Memoization;
+using MathNet.Numerics.LinearAlgebra;
+using MathNet.Numerics.LinearAlgebra.Double;
+//using MathNet.Numerics.LinearAlgebra.Vector;
 
 using DataSet = AOC_Util.DataFull;
 //using DataSet = AOC_Util.DataTest;
@@ -158,31 +161,73 @@ int? FindMinStepsToWrong(int[] target, int[][] stepChoices, int currDepth)
     return null;
 }
 
-BigInteger Factorial(int n)
+BigInteger _Factorial(int n)
 {
     BigInteger result = 1;
     for (int i = 2; i <= n; i++)
         result *= i;
     return result;
 }
+BigInteger _PermutationCount(int N, int K)
+{
+    Func<int, BigInteger> factorialFn = Memoizer.Memoize<int, BigInteger>(_Factorial);
+
+    // N! / (K! * (N-K)!)
+    return factorialFn(N) / ((factorialFn(K) * factorialFn(N - K)));
+}
+
+bool isValidSolution(Matrix<double> A, MathNet.Numerics.LinearAlgebra.Vector<double> b, MathNet.Numerics.LinearAlgebra.Vector<double> x)
+{
+    var answer = A * x - b;
+    return answer.L2Norm() < 0.001;
+}
+
+void LinearAlgebraTest()
+{
+    Matrix<double> A = DenseMatrix.OfArray(new double[,] {
+        {0,0,0,0,1,1},
+        {0,1,0,0,0,1},
+        {0,0,1,1,1,0},
+        {1,1,0,1,0,0}});
+    var b = MathNet.Numerics.LinearAlgebra.Vector<double>.Build.Dense(new double[] { 3, 5, 4, 7 });
+
+    // Get one solution
+    var AInverse = A.PseudoInverse();
+    var particularSolution = AInverse * b;
+
+    // Basis vectors for remaining degrees of freedom
+    var basis = A.Kernel(); // Should be one column for each basis / degree of freedom
+    if (A.ColumnCount == 0)
+    {
+        // Exactly one solution.  It should be integer.
+        var roundedSolution = particularSolution.Map(Math.Round);
+        Debug.Assert(isValidSolution(A, b, roundedSolution));
+    }
+}
 
 void Part2(string filename)
 {
+    Func<int, int, BigInteger> PermutationCountFn = Memoizer.Memoize<int, int, BigInteger>(_PermutationCount);
+
+    LinearAlgebraTest();
+
     var lines = File.ReadAllLines(filename);
     var computers = lines.Select(l => Computer.Load(l)).ToList();
 
     var totalPressCount = 0;
-    foreach ((var c, var i) in computers.Select((c, i) => (c, i)))
+    foreach ((var c, var computerIndex) in computers.Select((c, i) => (c, i)))
     {
-        LogUtil.LogLine($"######{i}:");
+        LogUtil.LogLine($"######{computerIndex}:");
         // Get the index of the bit which has the fewest number of buttons that can change it.  For a tie, go to the smaller Joltage
-        var currBit = c.bitsToButtons.Select((b, index) => (b.Count, c.joltageTarget[index], index)).Min().index;
-        // Stars and sticks = N=JoltageTarget, K=Number of buttons
-        var N = c.joltageTarget[currBit];
-        var K = c.bitsToButtons[currBit].Count;
-        // N! / (K! * (N-K)!)
-        var permutations = Factorial(N) / ((Factorial(K) * Factorial(N - K)));
-        LogUtil.LogLine($"{i}====> {permutations}");
+        var bestBit = c.bitsToButtons.Select((b, index) => (b.Count, c.joltageTarget[index], index)).Min().index;
+        for (int bitIndex = 0; bitIndex < c.bitsToButtons.Length; bitIndex++)
+        {
+            // Stars and sticks = N=JoltageTarget, K=Number of buttons
+            var N = c.joltageTarget[bitIndex];
+            var K = c.bitsToButtons[bitIndex].Count;
+            var permutationCount = PermutationCountFn(N, K);
+            LogUtil.LogLine($"      {(bitIndex == bestBit ? ">>" : "  ")}  {bitIndex}====> {permutationCount}");
+        }
     }
     LogUtil.LogLine($"{totalPressCount}");
 }
