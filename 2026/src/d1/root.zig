@@ -2,48 +2,10 @@
 const std = @import("std");
 const Io = std.Io;
 
-/// Reads a path relative to the working directory. Caller owns the returned slice.
-pub fn loadIntegersFromFile(io: Io, gpa: std.mem.Allocator, file_path: []const u8) ![]i32 {
-    const contents = try Io.Dir.cwd().readFileAlloc(io, file_path, gpa, .unlimited);
-    defer gpa.free(contents);
-
-    var integers: std.ArrayList(i32) = .empty;
-    defer integers.deinit(gpa);
-    var lines = std.mem.splitScalar(u8, contents, '\n');
-    while (lines.next()) |raw_line| {
-        const line = std.mem.trimEnd(u8, raw_line, "\r");
-        if (line.len == 0) break;
-        const value = try std.fmt.parseInt(i32, line, 10);
-        try integers.append(gpa, value);
-    }
-    return integers.toOwnedSlice(gpa);
-}
-
-test "load integers with LF, CRLF, and an unterminated final line" {
-    const gpa = std.testing.allocator;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const path = try std.fs.path.join(gpa, &.{ ".zig-cache", "tmp", &tmp.sub_path, "integers.txt" });
-    defer gpa.free(path);
-
-    for ([_][]const u8{ "1\n-2\n3\n", "1\r\n-2\r\n3" }) |contents| {
-        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "integers.txt", .data = contents });
-        const integers = try loadIntegersFromFile(std.testing.io, gpa, path);
-        defer gpa.free(integers);
-        try std.testing.expectEqualSlices(i32, &.{ 1, -2, 3 }, integers);
-    }
-
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "integers.txt", .data = "" });
-    const empty = try loadIntegersFromFile(std.testing.io, gpa, path);
-    defer gpa.free(empty);
-    try std.testing.expectEqual(@as(usize, 0), empty.len);
-
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "integers.txt", .data = "1\ninvalid\n" });
-    try std.testing.expectError(error.InvalidCharacter, loadIntegersFromFile(std.testing.io, gpa, path));
-}
+const util = @import("../util/root.zig");
 
 pub fn solve(io: Io, gpa: std.mem.Allocator, file_path: []const u8, max: bool) !void {
-    const integers = try loadIntegersFromFile(io, gpa, file_path);
+    const integers = try util.loadIntegerArrayFromFile(io, gpa, file_path);
     defer gpa.free(integers);
 
     // Create count of each integer
