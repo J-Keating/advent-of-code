@@ -1,6 +1,15 @@
 const std = @import("std");
 const Io = std.Io;
 
+pub const GridPoint: type = struct {
+    row: i32,
+    col: i32,
+
+    pub fn add(self: GridPoint, other: GridPoint) GridPoint {
+        return .{ .row = self.row + other.row, .col = self.col + other.col };
+    }
+};
+
 pub const Grid = struct {
     allocator: std.mem.Allocator,
     contents: []u8,
@@ -38,12 +47,33 @@ pub const Grid = struct {
         return self.rows.items.len;
     }
 
+    pub fn getWidth(self: *const Grid) usize {
+        if (self.getHeight() == 0) return 0;
+        return self.rows.items[0].len;
+    }
+
     pub fn getRow(self: *Grid, r: usize) []u8 {
         return self.rows.items[r];
     }
 
+    pub fn inBoundsPoint(self: *const Grid, p: GridPoint) bool {
+        return p.row >= 0 and p.col >= 0 and self.inBounds(@intCast(p.row), @intCast(p.col));
+    }
+
+    pub fn inBounds(self: *const Grid, r: usize, c: usize) bool {
+        return r >= 0 and c >= 0 and r < self.getHeight() and c < self.getWidth();
+    }
+
+    pub fn getPoint(self: *const Grid, p: GridPoint) u8 {
+        return self.get(@intCast(p.row), @intCast(p.col));
+    }
+
     pub fn get(self: *const Grid, r: usize, c: usize) u8 {
         return self.rows.items[r][c];
+    }
+
+    pub fn getPointMut(self: *Grid, p: GridPoint) *u8 {
+        return self.getMut(@intCast(p.row), @intCast(p.col));
     }
 
     pub fn getMut(self: *Grid, r: usize, c: usize) *u8 {
