@@ -99,11 +99,10 @@ pub fn removeAllChars(gpa: std.mem.Allocator, text: []const u8, to_remove: []con
     return result.toOwnedSlice(gpa);
 }
 
-pub fn replaceChar(text: []u8, to_replace: u8, replacement: u8) ![]u8 {
-    for (&text) |*char| {
+pub fn replaceChar(text: []u8, to_replace: u8, replacement: u8) void {
+    for (text) |*char| {
         if (char.* == to_replace) {
             char.* = replacement;
         }
     }
-    return text;
 }
