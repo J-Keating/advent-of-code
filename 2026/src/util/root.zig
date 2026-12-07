@@ -2,6 +2,20 @@
 const std = @import("std");
 const Io = std.Io;
 
+pub fn loadStringArrayFromFile(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !struct { []const u8, [][]const u8 } {
+    const contents = try Io.Dir.cwd().readFileAlloc(io, file_path, gpa, .unlimited);
+
+    var lines_list: std.ArrayList([]const u8) = .empty;
+    defer lines_list.deinit(gpa);
+    var lines = std.mem.splitScalar(u8, contents, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) break;
+        try lines_list.append(gpa, line);
+    }
+    return .{ contents, try lines_list.toOwnedSlice(gpa) };
+}
+
 /// Reads a path relative to the working directory. Caller owns the returned slice.
 pub fn loadIntegerArrayFromFile(io: Io, gpa: std.mem.Allocator, file_path: []const u8) ![]i32 {
     const contents = try Io.Dir.cwd().readFileAlloc(io, file_path, gpa, .unlimited);

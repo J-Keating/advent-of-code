@@ -3,6 +3,7 @@ const std = @import("std");
 const d1 = @import("d1/root.zig");
 const d2 = @import("d2/root.zig");
 const d3 = @import("d3/root.zig");
+const d4 = @import("d4/root.zig");
 
 pub fn main(init: std.process.Init) !void {
     var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
@@ -16,5 +17,6 @@ pub fn main(init: std.process.Init) !void {
 
     // try d1.run(init.io, gpa);
     // try d2.run(init.io, gpa);
-    try d3.run(init.io, gpa);
+    //try d3.run(init.io, gpa);
+    try d4.run(init.io, gpa);
 }
