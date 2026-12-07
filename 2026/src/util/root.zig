@@ -2,6 +2,8 @@
 const std = @import("std");
 const Io = std.Io;
 
+/// Reads a path relative to the working directory and returns the file contents as a string and an array of lines.
+/// Caller owns both the returned buffer and the returned slices.
 pub fn loadStringArrayFromFile(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !struct { []const u8, [][]const u8 } {
     const contents = try Io.Dir.cwd().readFileAlloc(io, file_path, gpa, .unlimited);
 
@@ -76,4 +78,32 @@ test "load string from file" {
     defer gpa.free(loaded);
     std.debug.print("{s}\n", .{loaded});
     try std.testing.expectEqualSlices(u8, contents, loaded);
+}
+
+pub fn removeAllChars(gpa: std.mem.Allocator, text: []const u8, to_remove: []const u8) ![]u8 {
+    var result: std.ArrayList(u8) = .empty;
+    defer result.deinit(gpa);
+
+    for (text) |char| {
+        var skip = false;
+        for (to_remove) |r| {
+            if (char == r) {
+                skip = true;
+                break;
+            }
+        }
+        if (!skip) {
+            try result.append(gpa, char);
+        }
+    }
+    return result.toOwnedSlice(gpa);
+}
+
+pub fn replaceChar(text: []u8, to_replace: u8, replacement: u8) ![]u8 {
+    for (&text) |*char| {
+        if (char.* == to_replace) {
+            char.* = replacement;
+        }
+    }
+    return text;
 }

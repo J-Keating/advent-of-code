@@ -7,24 +7,22 @@ const util = @import("../util/root.zig");
 fn allUnknownOrSame(line: []const u8, index: usize, step_size: usize) bool {
     var testchar: ?u8 = null;
     var i = index;
-    while (i < line.len) : (i += step_size) {
+    return while (i < line.len) : (i += step_size) {
         const c = line[i];
         if (c != '?') {
             if (testchar == null) {
                 testchar = c;
             } else if (c != testchar.?) {
-                return false;
+                break false;
             }
         }
-    }
-    return true;
+    } else true;
 }
 
 fn testLength(line: []const u8, length: usize) bool {
-    for (0..length + 1) |i| {
-        if (!allUnknownOrSame(line, i, length)) return false;
-    }
-    return true;
+    return for (0..length + 1) |i| {
+        if (!allUnknownOrSame(line, i, length)) break false;
+    } else true;
 }
 
 pub fn part1(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
@@ -46,40 +44,19 @@ pub fn part1(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
     std.debug.print("Part1: {}\n", .{result});
 }
 
-pub fn removeAllChars(gpa: std.mem.Allocator, text: []const u8, to_remove: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .empty;
-    defer result.deinit(gpa);
-
-    for (text) |char| {
-        var skip = false;
-        for (to_remove) |r| {
-            if (char == r) {
-                skip = true;
-                break;
-            }
-        }
-        if (!skip) {
-            try result.append(gpa, char);
-        }
-    }
-    return result.toOwnedSlice(gpa);
-}
-
 pub fn part2(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
     const contents = try util.loadStringFromFile(io, gpa, file_path);
     defer gpa.free(contents);
 
-    var result: usize = 0;
-    const line = try removeAllChars(gpa, contents, "\r\n");
+    const line = try util.removeAllChars(gpa, contents, "\r\n");
     defer gpa.free(line);
     //std.debug.print("line: {s}\n", .{line});
-    for (1..line.len + 1) |length| {
+    const result = for (1..line.len + 1) |length| {
         if (testLength(line, length)) {
             //std.debug.print("length: {d}\n", .{length});
-            result = length;
-            break;
+            break length;
         }
-    }
+    } else 0;
     std.debug.print("Part2: {}\n", .{result});
 }
 
