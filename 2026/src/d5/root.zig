@@ -3,7 +3,7 @@ const std = @import("std");
 const Io = std.Io;
 
 const util = @import("../util/root.zig");
-const HashSet = std.AutoHashMapUnmanaged(i32, void);
+const HashSet = std.AutoHashMapUnmanaged(i32, usize);
 
 const ButtonsTest = enum {
     nine,
@@ -74,27 +74,26 @@ fn press_particular_button(curr: i32, button: Buttons) !i32 {
     };
 }
 
-fn press_some_button(gpa: std.mem.Allocator, numbers_seen: *HashSet, curr: i32, count: usize) !void {
-    std.debug.assert(count > 0);
+fn press_some_button_max_3(gpa: std.mem.Allocator, numbers_seen: *HashSet, curr: i32, press_count: usize) !void {
     inline for (std.meta.tags(Buttons)) |button| {
         const next = try press_particular_button(curr, button);
         const entry = try numbers_seen.getOrPut(gpa, next);
-        if (!entry.found_existing) {
-            entry.value_ptr.* = {};
-        }
-        if (count > 1) {
-            try press_some_button(gpa, numbers_seen, next, count - 1);
+        const already_seen_sooner = entry.found_existing and entry.value_ptr.* <= press_count;
+        if (!already_seen_sooner) {
+            entry.value_ptr.* = press_count;
+            if (press_count < 2) {
+                try press_some_button_max_3(gpa, numbers_seen, next, press_count + 1);
+            }
         }
     }
 }
 
-pub fn part1_test(io: Io, gpa: std.mem.Allocator) !void {
-    _ = io;
+pub fn part1(gpa: std.mem.Allocator) !void {
     var numbers_seen: HashSet = .empty;
     defer numbers_seen.deinit(gpa);
 
-    try numbers_seen.put(gpa, 0, {});
-    try press_some_button(gpa, &numbers_seen, 0, 3);
+    try numbers_seen.put(gpa, 0, 0);
+    try press_some_button_max_3(gpa, &numbers_seen, 0, 0);
 
     var sorted_keys: std.ArrayList(i32) = .empty; //resize(gpa, numbers_seen.count);
     defer sorted_keys.deinit(gpa);
@@ -107,23 +106,47 @@ pub fn part1_test(io: Io, gpa: std.mem.Allocator) !void {
 
     var result: i32 = 0;
     for (sorted_keys.items) |key| {
-        std.debug.print("{}\n", .{key});
+        //std.debug.print("{}\n", .{key});
         result += key;
     }
     std.debug.print("Part1: {}\n", .{result});
 }
 
-pub fn part2(io: Io, gpa: std.mem.Allocator) !void {
-    const result = 0;
-    _ = io;
-    _ = gpa;
+fn press_some_button_forever(gpa: std.mem.Allocator, numbers_seen: *HashSet, curr: i32, press_count: usize) !void {
+    inline for (std.meta.tags(Buttons)) |button| {
+        const next = try press_particular_button(curr, button);
+        if (next < 10000) {
+            const entry = try numbers_seen.getOrPut(gpa, next);
+            const already_seen_sooner = entry.found_existing and entry.value_ptr.* <= press_count;
+            if (!already_seen_sooner) {
+                entry.value_ptr.* = press_count;
+                try press_some_button_forever(gpa, numbers_seen, next, press_count + 1);
+            }
+        }
+    }
+}
+
+pub fn part2(gpa: std.mem.Allocator) !void {
+    var numbers_seen: HashSet = .empty;
+    defer numbers_seen.deinit(gpa);
+
+    try numbers_seen.put(gpa, 0, 0);
+    try press_some_button_forever(gpa, &numbers_seen, 0, 0);
+
+    var result: i32 = 0;
+    var it = numbers_seen.keyIterator();
+    while (it.next()) |key| {
+        result += key.*;
+    }
+
     std.debug.print("Part2: {}\n", .{result});
 }
 
 pub fn run(io: Io, gpa: std.mem.Allocator) !void {
-    try part1_test(io, gpa);
-    try part2(io, gpa);
+    _ = io;
+    try part1(gpa);
+    try part2(gpa);
 }
 
 // Part1: 24948
-// Part2:
+// Part2: 37933554
