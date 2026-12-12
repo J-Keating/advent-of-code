@@ -3,7 +3,7 @@ const std = @import("std");
 const Io = std.Io;
 
 const util = @import("../util/root.zig");
-const ConnectionMap: type = std.AutoHashMap(i32, std.ArrayList(i32));
+const ConnectionMap = std.AutoHashMap(i32, std.ArrayList(i32));
 
 fn addConnection(gpa: std.mem.Allocator, map: *ConnectionMap, first: i32, second: i32) !void {
     const entry = try map.getOrPut(first);
@@ -38,32 +38,34 @@ pub fn part1(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
         }
     }
     // Find corners
-    var corners: std.ArrayList(i32) = .empty;
-    defer corners.deinit(gpa);
+    var corners: [4]i32 = undefined;
+    var corner_count: usize = 0;
     // {
     //     var it = map.iterator();
     //     while (it.next()) |entry| {
     //         std.debug.print("{} -> {}\n", .{ entry.key_ptr.*, entry.value_ptr.* });
     //     }
     // }
-    var it = map.iterator();
-    while (it.next()) |entry| {
+    var map_itr = map.iterator();
+    while (map_itr.next()) |entry| {
         const connections = entry.value_ptr.*;
         if (connections.items.len == 2) {
-            try corners.append(gpa, entry.key_ptr.*);
+            if (corner_count == corners.len) return error.InvalidCornerCount;
+            corners[corner_count] = entry.key_ptr.*;
+            corner_count += 1;
         }
     }
-    std.debug.assert(corners.items.len == 4);
+    if (corner_count != corners.len) return error.InvalidCornerCount;
 
     // Get distances to all corners
     var distances_to_corners = std.AutoHashMap(i32, [4]i32).init(gpa);
     defer distances_to_corners.deinit();
 
-    var it2 = map.keyIterator();
-    while (it2.next()) |key| {
+    var key_itr = map.keyIterator();
+    while (key_itr.next()) |key| {
         try distances_to_corners.put(key.*, .{ -1, -1, -1, -1 });
     }
-    for (corners.items, 0..corners.items.len) |corner_num, corner_index| {
+    for (corners, 0..) |corner_num, corner_index| {
         var visit_queue: std.Deque(i32) = .empty;
         defer visit_queue.deinit(gpa);
 
@@ -71,10 +73,8 @@ pub fn part1(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
         try visit_queue.pushBack(gpa, corner_num);
 
         while (visit_queue.popFront()) |current_num| {
-            const current_entry = map.getEntry(current_num).?;
             const current_distance = distances_to_corners.get(current_num).?[corner_index];
-            std.debug.assert(current_distance != -1);
-            const connections = current_entry.value_ptr.*;
+            const connections = map.get(current_num).?;
             for (connections.items) |neighbor_num| {
                 const neighbor_distance = distances_to_corners.getPtr(neighbor_num).?;
                 if (neighbor_distance[corner_index] == -1) {
@@ -91,16 +91,16 @@ pub fn part1(io: Io, gpa: std.mem.Allocator, file_path: []const u8) !void {
     //     std.debug.print("{} -> {any}\n", .{ key.*, distances });
     // }
     // Find the node with the same distance to all corners
-    var it4 = map.keyIterator();
-    const center = while (it4.next()) |key| {
+    key_itr = map.keyIterator();
+    const center = while (key_itr.next()) |key| {
         const distances = distances_to_corners.get(key.*).?;
         if (distances[0] == distances[1] and distances[1] == distances[2] and distances[2] == distances[3]) {
             //std.debug.print("Node with same distance to all corners: {}\n", .{key.*});
             break key.*;
         }
-    } else 0;
+    } else return error.NoCenterFound;
     // For each corner, print the distance to the all corners
-    // for (corners.items) |corner_num| {
+    // for (corners) |corner_num| {
     //     const distances = distances_to_corners.get(corner_num).?;
     //     std.debug.print("Corner {} distances: {any}\n", .{ corner_num, distances });
     // }
